@@ -6,6 +6,8 @@ __pycache__/
 se-metadata.json
 artifacts/gifs/*.gif
 artifacts/reports/*.xml
+artifacts/reports/*.html
+artifacts/reports/skip-reason.txt
 artifacts/recording.log
 artifacts/screenshots/
 artifacts/videos/
