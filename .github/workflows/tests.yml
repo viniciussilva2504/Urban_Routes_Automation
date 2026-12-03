@@ -1,0 +1,74 @@
+# Runs the Urban Routes UI suite in headless Chrome.
+# A missing or unreachable SERVER_URL skips the tests and fails the job
+# so a dead TripleTen sandbox cannot look like a green pass.
+
+name: Tests
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "Urban Routes URL for this run (optional)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: End-to-end tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install Google Chrome
+        run: |
+          if ! command -v google-chrome >/dev/null 2>&1; then
+            wget -q -O /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+            sudo apt-get update
+            sudo apt-get install -y /tmp/chrome.deb
+          fi
+          google-chrome --version
+
+      - name: Install Python packages
+        run: python -m pip install -r requirements.txt
+
+      - name: Run the suite in headless Chrome
+        env:
+          # Manual input, then the repository variable, then the secret.
+          SERVER_URL: ${{ inputs.server_url || vars.SERVER_URL || secrets.SERVER_URL }}
+          HEADLESS: "1"
+        run: |
+          mkdir -p artifacts/reports
+          python -m pytest -v --html=artifacts/reports/report.html --self-contained-html
+
+      - name: Explain a skipped suite
+        if: always() && hashFiles('artifacts/reports/skip-reason.txt') != ''
+        run: |
+          {
+            echo "### Suite skipped"
+            echo ""
+            cat artifacts/reports/skip-reason.txt
+            echo ""
+            echo "The job fails on purpose so a missing or unreachable server is not a green pass."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the HTML report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pytest-html-report
+          path: artifacts/reports/report.html
+          if-no-files-found: warn
